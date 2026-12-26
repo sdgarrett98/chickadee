@@ -11,7 +11,7 @@ import dialogue163 as dialogue
 import intent164 as semantic
 import conversation17
 os.umask(0o077)
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = getattr(__import__('sys'), 'chickadee_store', pathlib.Path(__file__).resolve().parent)
 CFG = json.loads((ROOT/'config.json').read_text())
 ZONE = ZoneInfo(CFG['timezone'])
 ACTIONS = ['create_event','update_event','delete_event','list_events','add_task','complete_task','list_tasks','rename_task','reschedule_task','delete_task','undo','clarify']
@@ -29,11 +29,11 @@ def clock(value):
 def friendly(plan):
     title=plan['title']
     if plan['op']=='rename_task': return f"Renamed {title} to {plan['new_title']}."
-    if plan['op']=='reschedule_task': return f"Moved {title} to {plan['date']}." + (f" Reminder set for {clock(parser.isoparse(plan['alarm_time']).astimezone(ZONE))}." if plan.get('alarm_time') else '')
+    if plan['op']=='reschedule_task': return f"Moved {title} to {plan['date']}." + (f" Local time (no alarm): {clock(parser.isoparse(plan['alarm_time']).astimezone(ZONE))}." if plan.get('alarm_time') else '')
     if plan['op']=='delete_task': return f"Removed {title} from your reminders."
     if plan['op']=='undo': return f"Undid the last change to {title}."
     op=plan['op']
-    if op=='add_task': return (f"Added reminder: {title}." if plan.get('alarm_time') else f"Added {title} to your reminders.") + (f" Due {plan['date']}." if plan.get('date') else '') + (f" Reminder set for {clock(parser.isoparse(plan['alarm_time']).astimezone(ZONE))}." if plan.get('alarm_time') else '')
+    if op=='add_task': return (f"Added reminder: {title}." if plan.get('alarm_time') else f"Added {title} to your reminders.") + (f" Due {plan['date']}." if plan.get('date') else '') + (f" Local time (no alarm): {clock(parser.isoparse(plan['alarm_time']).astimezone(ZONE))}." if plan.get('alarm_time') else '')
     if op=='complete_task': return f"Marked {title} complete."
     if op=='delete_event': return f"Removed {title} from your calendar."
     a=parser.isoparse(plan['start']).astimezone(ZONE); b=parser.isoparse(plan['end']).astimezone(ZONE)
@@ -364,7 +364,7 @@ def handle(db,scope,msg):
                 cv.pending_set(db,scope,direct)
                 return 'What '+('date' if not direct.get('date') else 'time')+' should I schedule '+direct['title']+' for?'
             cv.pending_clear(db,scope)
-    response=(household.HELP+'\nProperty: main residence or rental property. Email: search household Gmail. Property upkeep: Show property assets; Show maintenance recommendations; Show service cases; Show service history. Telegram: show due reminders. Ask for system health.') if household.quickstart(msg) else routing.conversational(msg)
+    response=household.HELP if household.quickstart(msg) else routing.conversational(msg)
     if not direct and not response and db is not None:
         response=household.extended(__import__('sys').modules[__name__],db,scope,msg,semantic=False)
     if response: return response

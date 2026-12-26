@@ -1,48 +1,52 @@
 # Chickadee
 
-How much of a household assistant can I run on an 8 GB M1 MacBook Air that I still use every day?
+A household assistant for a single user on macOS or Linux. I’m exploring how much calendar planning, task tracking and household memory I can run on an 8 GB laptop. The default setup works without a model, account or API key.
 
-I started with calendars, reminders and home maintenance. One tricky part turned out to be figuring out when a follow-up actually changes something. “How about Saturday morning?” should show availability. “The second one, but make it 45 minutes” should remember which appointment we were talking about and show the proposed change.
+## Get started
 
-This is a runnable snapshot of the 1.7 RC1 conversation experiment. It uses a temporary SQLite database, a simulated chat queue, calendar and reminders. The clock starts on Thursday, December 3, 2026 at 8 AM Eastern.
-
-## Run it
-
-Use Python 3.12 on macOS or Linux. From this directory run
+Use Python 3.10 or newer with venv and pip. Download and unzip the [source](https://github.com/sdgarrett98/chickadee/archive/refs/heads/main.zip), then open Terminal in the unzipped folder. Or use Git.
 
 ```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python demo.py
-python demo.py --try
+git clone https://github.com/sdgarrett98/chickadee.git
+cd chickadee
 ```
 
-Try these messages in order.
+Review the source before installing. From that folder run
 
-> Schedule lunch Friday at noon.<br>
-> How about Saturday morning?<br>
-> The second one, but make it 45 minutes.
+```sh
+sh setup.sh
+```
 
-You should see a preview for Saturday from 9 to 9:45 AM. Reply with the confirmation shown or try changing the time again. Type /exit to discard the session.
+Enter your time zone when prompted, for example `Europe/Paris`. The default is UTC. Setup installs dependencies in a separate environment and runs the offline tests. Start the assistant with
 
-## What the tests measure
+```sh
+~/.local/bin/chickadee
+```
 
-Eight development scenarios check scheduling, interruptions, stale confirmations and maintenance. The test runner fails if any of these use the shared inference interface. Three more test how a model decision passes through the system. Offline, those three answers are scripted. Interactive offline mode has no model.
+Try one message at a time.
 
-With granite4:3b already installed and Ollama running locally, use `python demo.py --live` for real inference or add `--try` for interactive use. Only the local Ollama endpoint is allowed by the simulation. Use fictional data in either mode. The harness is a test fixture, not a security boundary.
+> Schedule lunch tomorrow at noon.<br>
+> Show my calendar.<br>
+> Remind me to clean the filter tomorrow.<br>
+> Remember the filter size at the main residence is 20x25x1.<br>
+> Show saved facts.
 
-## Inside the experiment
+Type `/exit`, reopen Chickadee and ask again. The entries persist in a local SQLite database. Explicit requests may change local records immediately. **No phone alarms, calendar sync, mail, messaging, purchases or external actions are available in this edition.** Use a separate reminder system for anything time-critical.
 
-- src/compare17.py contains the conversations and checks simulated writes.
-- src/conversation17.py tracks a draft for each conversation and offers bounded read-only choices to the model. Older routing still handles unmatched input.
-- src/chickadee_benchmark164.py contains the synthetic fixtures.
-- This public variant removes live delivery, account access and background workers. Use demo.py as the entry point. The private installation, native Apple bridge, credentials, household records and deployment instructions are excluded.
+Prefer guided setup? [Copy this prompt for ChatGPT or Claude](SETUP.md#guided-setup). [Setup and updates](SETUP.md) also covers optional local inference, recovery and diagnostics.
 
-One draft at a time is a real constraint. A useful next test is whether Chickadee can answer a maintenance question mid-scheduling and resume the right appointment without an unintended edit. Contributions of fictional conversations with expected outcomes would help. Please leave personal messages, logs and configuration out of issues.
+## Try it without saving records
+
+With the dependencies installed, run the temporary simulation from this folder.
+
+```sh
+~/.local/share/chickadee/env/bin/python -I demo.py --try
+```
+
+The simulated clock starts on Thursday, December 3, 2026. Try “Schedule lunch Friday at noon”, “How about Saturday morning?” and “The second one, but make it 45 minutes.” Expect a preview for Saturday from 9 to 9:45 AM. Type `/exit` to discard the session.
 
 ## Development
 
-Read [the experiment notes](BENCHMARKS.md) and [privacy instructions](SECURITY.md) before contributing. This repository contains a standalone simulation. Personal configuration and live integrations belong outside this checkout.
+Read [the experiment notes](BENCHMARKS.md), [privacy instructions](SECURITY.md) and [maintenance guide](AGENTS.md). Tests use fictional records. Please keep real conversations, settings, database files and screenshots with identifying details out of issues and pull requests.
 
-Released under the [MIT License](LICENSE).
+[MIT License](LICENSE)

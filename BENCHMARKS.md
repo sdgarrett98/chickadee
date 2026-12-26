@@ -15,3 +15,9 @@ On an 8 GB M1 Air, an earlier 60-example test compared a text check with model-e
 ## Next test
 
 Use fresh fictional conversations that switch between a maintenance question and an unfinished appointment. Track incorrect actions separately from missed requests, along with inference calls, warm latency and memory pressure. Test on the target machine before making any speed claims.
+
+## Local installation, build 1
+
+The Linux test installs into an empty temporary home and starts separate processes to save and retrieve a fictional event, task and filter size. It checks an active-session lock, an unapproved release, corrupt content, path substitution and downgrade rejection. A forced migration failure deletes the test items before throwing an exception. The test requires them to be readable again with the old release active before it accepts the next build.
+
+Run `python3 -I test_install.py` with the dependencies installed. The update test supplies local fixture bytes, so it does not measure download reliability. The eight core conversations and three scripted navigation checks remain separate from real inference.

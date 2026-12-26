@@ -1,0 +1,25 @@
+{
+  "build": 1,
+  "files": {
+    "demo.py": "7dcc6aaa5da78e073311eeaa4ba10e0df7a2122467ff99182a4b74fa520d4b36",
+    "src/agent.py": "1422913cc418b2b61f7ae959e16a4c16f4bc7cb3d14c5007f4dee0c8b323255a",
+    "src/channels.py": "2690f03d39664c36495a59e2c9c6338d17063171e562dab46b6a8cd72ed6c62b",
+    "src/chickadee_benchmark164.py": "f6be4506059bff887f292e230ca96f7608081f9c99bdd2818d6aaf7aea26701b",
+    "src/compare17.py": "76366757ecf98607d232890e74d662802cfac45fad25d7817626ba2ed49fd017",
+    "src/conversation12.py": "dab0daf8650b663eca806a7e3a173614a915987ca954244fbd322cb3a619e614",
+    "src/conversation17.py": "5b5416baf196854291bb71b82ffc7fc47298359f8a7cea45f6cee0cebbd0f5dc",
+    "src/dialogue163.py": "e836b450e5b45409633c976976b39f752e7a289ed3f4ba4da25fd749fea6a351",
+    "src/execution12.py": "3f34747c3203df7359cbb71fe57eaa81c8fdf3c98105242db1256c7b7ffd3346",
+    "src/household.py": "50872100cd28e59543e66b36aab1c4f9af13715869676cbb2763f76582c8de66",
+    "src/inference13.py": "d9ff95ae0657ec23e8fdebfb8e530de29a0debcca0d937d51f728c112aa04cf9",
+    "src/intent13.py": "aed404e4a77200face0e50ff12073b1a653a91ce6e16743023f7cdb835f1be88",
+    "src/intent164.py": "7a955e23708275c5781a28eab541ae64815c568bceac4c1130c32a564c250037",
+    "src/interpretation.py": "aa460bb6b5f0aec99d9289be1782415ddc4657b00be4e6d9c4a1c9d7ae4a5594",
+    "src/live_email15.py": "441e7a8261049d89ebd4f42c53db733359dff9ec503f1be6d915c9aa86a9f560",
+    "src/local.py": "e766a2e6c33d0b289891f6d6520f448172062d024fbb7a191ecdad5d0bde7d46",
+    "src/property16.py": "721c21eb49cff086461c70f32d374547f814a730e2ac6b68615aef20cb771f03",
+    "src/records12.py": "304bbca78b025d7b51e53c465e9520bda2c6a55021e1d3d76a05f89751fe6247",
+    "src/reliability.py": "11da90a7f4beb397e4e94be53ac1bb724cea1a5b37bfdf02be69ddb7e2b8f4c3",
+    "src/upgrade.py": "39302dd4d66ec4013a065ca6338a289d4b63dc4e2190f44610536a66440ead2c"
+  }
+}

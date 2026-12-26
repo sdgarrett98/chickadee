@@ -3,17 +3,16 @@ import calendar, datetime as dt, json, re, time, sqlite3, logging
 from dateutil.relativedelta import relativedelta
 
 HELP = '''🏠 Household Assistant — QuickStart
-Just ask naturally. In iMessage, start with @home.
+Entries stay in this local calendar and task list. There are no notifications.
 
 📅 Calendar: What's on our calendar tomorrow? Schedule dinner Friday at 6 PM. Move it to 7 PM.
 📋 Reminders: Remind me to call the plumber tomorrow at 9 AM. Show our reminders. Mark it complete.
 🔧 Maintenance: Replace HVAC filters every 3 months. I replaced the HVAC filters today.
 🏡 Property: Show property assets. Show maintenance recommendations. Show service cases. Show service history.
-🧠 Memory: Remember the filter size is 20x25x1. What size filters do we use?
-📬 Email: Find emails about the dishwasher. What did the plumber quote us? (read only)
+🧠 Memory: Remember the filter size at the main residence is 20x25x1. Show saved facts.
 🗓️ Planning: Show our week ahead. When are we free tomorrow?
 
-Clear calendar/task changes happen automatically. Say undo that for supported changes. Private documents and finances stay in the local dashboard.'''
+Clear calendar/task changes happen automatically. Say undo that for supported changes. Use /exit to leave.'''
 
 def quickstart(text):
     t=' '.join(text.casefold().strip(' .?!').split())

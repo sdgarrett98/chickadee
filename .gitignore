@@ -29,3 +29,10 @@
 !/src/records12.py
 !/src/reliability.py
 !/src/upgrade.py
+!/setup.sh
+!/manage.py
+!/test_install.py
+!/build_release.py
+!/src/local.py
+!/SETUP.md
+!/release.txt
