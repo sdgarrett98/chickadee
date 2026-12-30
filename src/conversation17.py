@@ -425,6 +425,9 @@ def route(agent,db,scope,msg):
     if not dialog.authorized(agent,scope) or not db.execute("SELECT 1 FROM sqlite_master WHERE name='draft_17'").fetchone():
         return None
     t=' '.join(msg.lower().replace('’',"'").split()).rstrip(' .!?')
+    manual = Manuals(agent,db,scope).route(msg.strip())
+    if manual is not None:
+        return manual
     state=recent(db,scope)
     if not state and db.execute("SELECT 1 FROM draft_17 WHERE scope=?",(scope,)).fetchone():
         forget(db,scope)
@@ -502,3 +505,246 @@ def route(agent,db,scope,msg):
         retire(db,scope)
         return 'I couldn’t verify those details. No changes made. '+(str(exc) if isinstance(exc,ValueError) else 'Please check the saved item.')
     return None
+
+
+# Manual content stays in the private database and never enters an inference prompt.
+import uuid
+import subprocess
+import shutil
+
+KINDS = 'oven microwave freezer stove range cooktop humidifier dehumidifier toaster boiler generator'.split()
+KINDS += ['air purifier', 'coffee maker', 'ice maker', 'robot vacuum', 'air fryer',
+          'garbage disposal', 'vacuum cleaner', 'espresso machine', 'portable power station']
+ALIASES = {'washer': 'washing machine', 'fridge': 'refrigerator', 'hot water heater': 'water heater'}
+CARE = re.compile(r'\b(?:every|monthly|weekly|daily|annually|yearly|each|after \d+|once a|twice a)\b', re.I)
+ACTION = re.compile(r'\b(?:clean|replace|change|inspect|flush|check|service|descale|rinse|empty|lubricate)\w*', re.I)
+
+
+def contains(text, word):
+    return bool(re.search(r'(?<!\w)' + re.escape(word) + r'(?!\w)', text, re.I))
+
+
+def pages(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 25000000:
+        raise ValueError('Use a regular local file under 25 MB.')
+    if path.suffix.lower() == '.pdf':
+        tool = shutil.which('pdftotext')
+        if not tool:
+            raise ValueError('PDF import needs Poppler (pdftotext). You can also export as TXT.')
+        import tempfile
+        with tempfile.TemporaryFile() as out:
+            subprocess.run([tool, '-enc', 'UTF-8', str(path), '-'], stdout=out,
+                           stderr=subprocess.DEVNULL, check=True, timeout=30)
+            out.seek(0)
+            raw = out.read(4000001)
+    else:
+        with path.open('rb') as stream:
+            raw = stream.read(4000001)
+    if len(raw) > 4000000:
+        raise ValueError('Extracted text exceeds 4 MB. Split the document first.')
+    for number, page in enumerate(raw.decode('utf-8-sig').split('\f'), 1):
+        body = ' '.join(''.join(c if c.isprintable() else ' ' for c in page).split())
+        if body:
+            yield number, body
+
+
+def snippets(body):
+    for sentence in re.split(r'(?<=[.!?])\s+', body):
+        for start in range(0, len(sentence), 385):
+            yield ('…' if start else '') + sentence[start:start+460] + ('…' if len(sentence)>start+460 else '')
+
+
+class Manuals:
+    def __init__(self, agent, db, scope):
+        self.agent, self.db, self.scope = agent, db, scope
+        db.execute("CREATE TEMP TABLE IF NOT EXISTS appliance_offer(scope TEXT PRIMARY KEY,kind TEXT,location TEXT,expires REAL)")
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS manuals_18(asset INTEGER,source TEXT,page INTEGER,body TEXT,PRIMARY KEY(asset,source,page))')
+
+    def track(self, asset, text):
+        """Only a user-specified schedule may reach the existing reminder adapter."""
+        import records12
+        import upgrade
+        match = re.fullmatch(r'([\w -]{3,65}) every ([1-9]\d{0,2}) (day|week|month|year)s? starting (\d{4}-\d\d-\d\d)',text,re.I)
+        if not match or int(match[2])>365:
+            return 'Example: /track-care #1 Clean filter every 3 months starting 2030-01-01'
+        action,n,unit,date = match.groups()
+        unit = unit.lower()+'s'
+        db = self.db
+        location,label = db.execute('SELECT property,label FROM assets_16 WHERE id=?',(asset,)).fetchone()
+        title = f'{prop.LABELS[location]}: {label} #{asset} — {prop.clean(action)}'
+        try:
+            due = dt.date.fromisoformat(date)
+            household.next_date(due,int(n),unit)
+        except (ValueError,OverflowError):
+            return 'Check the starting date and interval.'
+        if due < self.agent.now().date():
+            return 'Choose today or a future start date.'
+        if upgrade.exact_or_scoped(title,db.execute('SELECT id,title FROM maintenance_10').fetchall()):
+            return 'Similar schedule already exists. Show maintenance to review.'
+        with db:
+            key = db.execute("INSERT INTO maintenance_10(title,interval_n,unit,next_due,state) VALUES(?,?,?,?,'writing')",
+                             (title,int(n),unit,date)).lastrowid
+            records12.put(db,'maintenance',key,title,self.scope)
+        if not household.maintenance_reminder(self.agent,db,key,title,date):
+            return 'Reminder unverified. Review your reminders before retrying.'
+        return f'Tracking {title} every {n} {unit}. First due {date}.'
+
+    def care(self, asset=None):
+        lines = []
+        for i, label, source, page, body in self.db.execute(
+                'SELECT a.id,a.label,m.source,m.page,m.body FROM manuals_18 m JOIN assets_16 a ON a.id=m.asset WHERE (? IS NULL OR a.id=?) ORDER BY a.id,m.source,m.page', (asset, asset)):
+            for s in snippets(body):
+                if CARE.search(s) and ACTION.search(s) and not source.startswith('Household note ') and source!='Model':
+                    lines.append(f'#{i} {label} · {source} p.{page} — “{s}”')
+                    if len(lines) == 8:
+                        break
+            if len(lines) == 8:
+                break
+        return '\n'.join(['Possible maintenance intervals to review (nothing scheduled)', *lines]) if lines else ''
+
+    def route(self, msg):
+        import property16 as prop
+        import conversation17 as cv
+        db = self.db
+        scope = self.scope
+        pending = db.execute("SELECT kind,location,expires FROM appliance_offer WHERE scope=?",(scope,)).fetchone()
+        if pending:
+            with db:
+                db.execute("DELETE FROM appliance_offer WHERE scope=?",(scope,))
+        low = msg.casefold().rstrip(' .?!')
+        if pending and low in ('no','no thanks','cancel','never mind'):
+            return 'Okay, nothing added.'
+        if pending and low in ('yes','yes please','yes add it','add it','yes, add it'):
+            kind, location, expires = pending
+            if time.monotonic() > expires:
+                return 'That question expired. Ask about the appliance again.'
+            if kind in prop.CATEGORIES:
+                answer = prop.add_asset(self.agent, db, scope, location, kind, kind)
+                answer = answer.split('\nNo applicable maintenance recommendations')[0]
+            else:
+                with db:
+                    db.execute('INSERT OR IGNORE INTO assets_16(property,category,label) VALUES(?,?,?)',
+                               (location,kind,kind))
+                    i = db.execute('SELECT id FROM assets_16 WHERE property=? AND category=? AND label=?',
+                                   (location,kind,kind)).fetchone()[0]
+                    prop.audit(self.agent,db,scope,'asset',i,{'category':kind,'property':location})
+                answer = f'Asset #{i} — {kind}.'
+            return answer + '\nWhat brand and model? Enter /model #NUMBER BRAND MODEL.'
+        command = low.startswith(('/model','/manual','/remove-manual','/note','/track-care'))
+        if low in ('weekly briefing','week ahead','weekly summary'):
+            care = self.care()
+            return household.briefing(self.agent,db)+'\n'+care if care else None
+        if not command and re.match(r'^(?:my|our|the) ',low) and re.search(r"\b(?:leaking|broken|won.t|isn.t|wont|error|noisy|stopped|not working)\b",low):
+            low = 'help ' + low
+        if not command and low not in ('show appliance care','show appliances') and (
+                not re.match(r'^(?:how|what|when|where|why|which|can|does|do|is|should|tell me|show me|help|manual|appliance)\b', low)
+                or re.search(r'\b(?:pay|cost|paid|receipt|both houses|calendar|appointment|reminders?|tasks?|email|schedule|remind|service history|saved facts|serviced|repaired)\b',low)):
+            return None
+        assets = db.execute('SELECT id,property,category,label FROM assets_16').fetchall()
+        names = {k:k for k in prop.CATEGORIES + KINDS}
+        names.update(prop.ALIASES)
+        names.update(ALIASES)
+        kinds = {v for k,v in names.items() if contains(low,k)}
+        location = 'rental' if contains(low,'rental') else 'home' if contains(low,'main residence') else None
+        available = [a for a in assets if not location or a[1]==location]
+        labels = [a for a in available if len(a[3])>2 and contains(low,a[3]) and a[3].lower() not in names]
+        ident = re.search(r'\b(?:asset|appliance) #?(\d{1,9})\b',low)
+        matches = labels or [a for a in available if a[2] in kinds]
+        if ident:
+            matches = [a for a in available if str(a[0])==ident[1]]
+        if not command and not ident and kinds and not matches and kinds <= {'gutters','roof','well','outdoor plumbing','irrigation'}:
+            return None
+        if not command and not ident and not kinds and not matches and re.match(r'^appliance [\w -]{2,40}$',low):
+            kinds = {prop.clean(low[10:])}
+        if not (command or kinds or matches or ident or low in ('show appliance care','show appliances')):
+            return None
+        cv.retire(db,scope)
+        cv.forget(db,scope)
+        if low == 'show appliances':
+            return prop.inventory(db)
+        if low == 'show appliance care':
+            return self.care() or 'No clear intervals found in saved documents.'
+        if command:
+            m = re.fullmatch(r'/(model|manual|remove-manual|note|track-care) #?(\d{1,9}) (.+)',msg,re.I)
+            if not m or not any(str(a[0])==m[2] for a in assets):
+                return 'Use /model #1 Brand Model, /manual #1 filename.pdf, /note #1 text or /remove-manual #1 filename.pdf with a listed asset number.'
+            op, i, value = m[1].lower(), int(m[2]), m[3].strip()
+            if op == 'track-care':
+                return self.track(i,value)
+            if op == 'remove-manual':
+                with db:
+                    removed = db.execute('DELETE FROM manuals_18 WHERE asset=? AND source=?',(i,value)).rowcount
+                return 'Removed saved text.' if removed else 'No such document.'
+            if op in ('model','note'):
+                source = 'Model' if op=='model' else 'Household note ' + uuid.uuid4().hex[:6]
+                data = [(1,prop.clean(value))]
+                if op=='model' and db.execute("SELECT 1 FROM manuals_18 WHERE asset=? AND source='Model' AND body!=? AND EXISTS(SELECT 1 FROM manuals_18 WHERE asset=? AND source!='Model')",(i,value,i)).fetchone():
+                    return 'Remove existing documents and notes before changing the model.'
+            else:
+                folder = self.agent.ROOT / 'manuals'
+                if folder.is_symlink() or not re.fullmatch(r'[\w ()-][\w .()-]{0,110}\.(pdf|txt|md)',value,re.I):
+                    return 'Use a simple PDF, TXT or MD filename without a path.'
+                folder.mkdir(mode=0o700,exist_ok=True)
+                if not (folder/value).exists():
+                    return 'Place the matching document in the private data folder under manuals and repeat this command.'
+                try:
+                    data = list(pages(folder/value))
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                    return str(exc) if type(exc) is ValueError else 'Could not read this file. Try UTF-8 text.'
+                if not data:
+                    return 'No searchable text found. Export with OCR first.'
+                source = value
+            with db:
+                db.execute('DELETE FROM manuals_18 WHERE asset=? AND source=?',(i,source))
+                db.executemany('INSERT INTO manuals_18 VALUES(?,?,?,?)',((i,source,n,b) for n,b in data))
+            return f'Saved {source} for #{i}. ' + (self.care(i) if op!='model' else f'Use /manual #{i} filename.pdf for a matching manual or support document.')
+        if (len(kinds)>1 or labels and kinds and not all(a[2] in kinds for a in labels)) and not ident:
+            return 'Which appliance should I check first?'
+        if not matches:
+            if not ident and re.search(r'\b(size|dimensions?|model|installed)\b',low):
+                import records12
+                if any(any(contains(key,k) for k in kinds) for _,key,_,_ in records12.visible_facts(db,scope)):
+                    return None
+            if ident or not kinds:
+                return 'Check the number with “show appliances”.'
+            kind = next(iter(kinds))
+            with db:
+                db.execute("INSERT OR REPLACE INTO appliance_offer VALUES(?,?,?,?)",(scope,kind,location or 'home',time.monotonic()+300))
+            return f'I don’t have a {kind} at {prop.LABELS[location or "home"]}. Add it to your appliances?'
+        if len(matches)>1:
+            return 'Which one? Repeat your question with appliance # and its number.\n' + '\n'.join(
+                f'#{i} {prop.LABELS[p]} — {label}' for i,p,_,label in matches)
+        i,p,kind,label = matches[0]
+        title = f'#{i} {prop.LABELS[p]} — {label}'
+        stop = set('a an about appliance asset at are be can do does for from get have how i in is it me my of on our should tell that the this to what when where which why with manual show please often'.split())
+        terms = set(re.findall(r'\w+',low))-stop-set(label.lower().split())-set(kind.split())-set(names)-{str(i)}
+        if terms & {'maintenance','maintain','care'}:
+            terms.update(['clean','replace','inspect','service','check','descale'])
+        hits, sources = [], set()
+        for source,n,body in db.execute('SELECT source,page,body FROM manuals_18 WHERE asset=? ORDER BY source,page',(i,)):
+            if source=='Model':
+                title += ' · ' + body
+                continue
+            sources.add(source)
+            for s in snippets(body):
+                words = re.findall(r'\w+',s.casefold())
+                score = sum(any(w==t or len(t)>=4 and w.startswith(t) for w in words) for t in terms)
+                if score and all(contains(s,t) for t in terms if len(t)>1 and any(c.isdigit() for c in t)):
+                    hits.append((score,f'{source} p.{n} — “{s}”'))
+                    hits.sort(key=lambda x:-x[0])
+                    del hits[3:]
+        import records12
+        if len([a for a in assets if a[2]==kind])==1:
+            for _,key,value,_ in records12.visible_facts(db,scope):
+                if records12.property_from_title(key) in (p,"shared") and (contains(key,kind) or contains(key,label)):
+                    if not terms or any(contains(key+' '+value,t) for t in terms):
+                        hits.append((1,'Saved fact — '+key+': '+value))
+        codes = [t for t in terms if any(c.isdigit() for c in t) and len(t)>1]
+        if codes:
+            hits = [h for h in hits if all(contains(h[1].split(' — ',1)[-1],code) for code in codes)]
+        if hits:
+            return '\n'.join([title,'Matching passages — check the surrounding instructions before acting.',*(h[1] for h in hits)])
+        if sources:
+            return title + '\nNo specific passage matched. Saved sources: ' + ', '.join(sorted(sources))
+        return title + f'\nNo manual saved. Set /model #{i} Brand Model and add a matching document with /manual #{i} filename.pdf.'
