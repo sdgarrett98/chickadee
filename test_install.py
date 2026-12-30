@@ -14,6 +14,40 @@ import manage as m
 
 
 class Updates(unittest.TestCase):
+    def test_manuals(self):
+        self.invoke(sys.executable, '-I', str(m.SOURCE/'manage.py'), 'setup', '--timezone', 'UTC')
+        def chat(*lines):
+            result = self.invoke(self.bin, text='\n'.join((*lines,'/exit','')))
+            self.assertNotIn('Could not finish',result)
+            return result
+        ask = 'How often should I clean my dishwasher filter?'
+        self.assertIn('No assets',chat(ask,'no','show appliances'))
+        self.assertIn('Add it',chat(ask))
+        self.assertIn('No assets',chat('yes','show appliances'))
+        self.assertIn('Asset #1',chat(ask,'yes'))
+        folder = self.data / 'manuals'
+        folder.mkdir(mode=0o700)
+        file = folder / 'guide.txt'
+        file.write_text('Introduction.\fClean the filter every 90 days. Code E74 means sample fault.')
+        self.assertIn('simple',chat('/manual #1 ../guide.txt'))
+        self.assertIn('90 days',chat('/model #1 Example DW1','/manual #1 guide.txt'))
+        self.assertIn('guide.txt p.2',chat(ask))
+        self.assertIn('sample fault',chat('What does E74 mean on my dishwasher?'))
+        self.assertIn('90 days',chat('show appliance care'))
+        self.assertNotIn('sample fault',chat('What error code E92 on dishwasher?'))
+        command = '/track-care #1 Clean filter every 3 months starting 2099-01-01'
+        self.assertIn('First due',chat(command))
+        self.assertIn('already exists',chat(command))
+        file.write_text('')
+        self.assertIn('OCR',chat('/manual #1 guide.txt'))
+        self.assertIn('90 days',chat(ask))
+        self.assertIn('Asset #2',chat('How do I clean my rental dishwasher?','yes'))
+        self.assertIn('Which one',chat(ask))
+        self.assertNotIn('90 days',chat('How do I clean my rental dishwasher?'))
+        self.assertIn('90 days',chat('How do I clean appliance #1?'))
+        self.assertIn('Removed',chat('/remove-manual #1 guide.txt'))
+        self.assertNotIn('90 days',chat('show appliance care'))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
