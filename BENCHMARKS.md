@@ -21,3 +21,7 @@ Use fresh fictional conversations that switch between a maintenance question and
 The Linux test installs into an empty temporary home and starts separate processes to save and retrieve a fictional event, task and filter size. It checks an active-session lock, an unapproved release, corrupt content, path substitution and downgrade rejection. A forced migration failure deletes the test items before throwing an exception. The test requires them to be readable again with the old release active before it accepts the next build.
 
 Run `python3 -I test_install.py` with the dependencies installed. The update test supplies local fixture bytes, so it does not measure download reliability. The eight core conversations and three scripted navigation checks remain separate from real inference.
+
+## Build 2 · appliance documents
+
+The offline installation suite exercises opt-in, refusal, restart expiry, path rejection, text pagination, error codes, empty replacement, property isolation, explicit recurring care, duplicate detection and removal. The initial router intercepted payment questions and fact declarations. Narrowing the question grammar restored the existing workflows. No model performance is inferred from these synthetic checks. PDF extraction depends on an optional external executable. Retrieval scans the selected appliance's text, so large collections and scans need separate evaluation.
